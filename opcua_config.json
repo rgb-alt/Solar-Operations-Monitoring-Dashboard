@@ -1,0 +1,25 @@
+{
+  "enabled": false,
+  "endpoint": "opc.tcp://localhost:4850/solar/",
+  "timeout_s": 3,
+  "username": "",
+  "password": "",
+  "sites": {
+    "Central Operations Center": {
+      "output_mw": "ns=2;s=Sites/Central/OutputMW",
+      "availability_pct": "ns=2;s=Sites/Central/AvailabilityPct",
+      "comm_ok": "ns=2;s=Sites/Central/CommOK"
+    },
+    "Remote Plant A": {
+      "output_mw": "ns=2;s=Sites/RemoteA/OutputMW",
+      "availability_pct": "ns=2;s=Sites/RemoteA/AvailabilityPct",
+      "comm_ok": "ns=2;s=Sites/RemoteA/CommOK"
+    },
+    "Remote Plant B": {
+      "output_mw": "ns=2;s=Sites/RemoteB/OutputMW",
+      "availability_pct": "ns=2;s=Sites/RemoteB/AvailabilityPct",
+      "comm_ok": "ns=2;s=Sites/RemoteB/CommOK"
+    }
+  }
+}
+

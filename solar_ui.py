@@ -1,0 +1,427 @@
+"""Theme tokens, CSS, icons and reusable components for the control centre.
+
+Two themes share one set of tokens. Every colour used by the CSS, the Plotly
+charts and the map comes from the active token set, so switching theme changes
+the whole app consistently.
+"""
+
+from __future__ import annotations
+
+import plotly.graph_objects as go
+import streamlit as st
+
+from solar_data import STATUS_COLORS
+
+# Status and series colours are the same in both themes.
+ACCENT = "#22c55e"
+CYAN = "#38bdf8"
+AMBER = "#facc15"
+RED = "#ef4444"
+PALETTE = [ACCENT, CYAN, AMBER, "#a78bfa", "#f472b6", "#fb923c"]
+MUTED = "#8ea3b8"  # kept for backwards compatibility with existing imports
+
+DARK = {
+    "name": "Dark",
+    "plotly": "plotly_dark",
+    "bg": "#070d14",
+    "bg2": "#0c2030",
+    "panel": "#0f1b28",
+    "panel2": "#132638",
+    "line": "#1f3247",
+    "ink": "#e6eef6",
+    "ink_strong": "#f4f8fb",
+    "muted": "#8ea3b8",
+    "label": "#a9bccd",
+    "sidebar": "#0a1420",
+    "input": "#0a1520",
+    "accent_text": "#53d68a",
+    "cyan_text": "#7dd3fc",
+    "amber_text": "#fde047",
+    "red_text": "#fca5a5",
+    "shadow": "0 8px 24px rgba(0,0,0,.25)",
+    "grid": "#16293c",
+    "plot_font": "#c8d6e3",
+    "tooltip_bg": "#0f1b28",
+    "map_bg": [7, 13, 20],
+    "map_outline_fill": [16, 52, 70, 200],
+    "map_outline_line": [56, 189, 248, 150],
+    "map_grid_glow": [56, 189, 248, 60],
+    "map_grid_core": [186, 230, 253, 220],
+    "map_marker_stroke": [255, 255, 255, 235],
+    "map_label_text": [230, 238, 246, 255],
+    "map_label_outline": [7, 13, 20, 255],
+    "map_region_text": [120, 144, 166, 170],
+}
+
+LIGHT = {
+    "name": "Light",
+    "plotly": "plotly_white",
+    "bg": "#f1f5f9",
+    "bg2": "#e2ecf6",
+    "panel": "#ffffff",
+    "panel2": "#f8fbfd",
+    "line": "#d3dee9",
+    "ink": "#13263a",
+    "ink_strong": "#07121c",
+    "muted": "#5b6f84",
+    "label": "#34495e",
+    "sidebar": "#ffffff",
+    "input": "#ffffff",
+    "accent_text": "#15803d",
+    "cyan_text": "#0369a1",
+    "amber_text": "#a16207",
+    "red_text": "#b91c1c",
+    "shadow": "0 6px 18px rgba(15,31,46,.08)",
+    "grid": "#e1e9f1",
+    "plot_font": "#243b50",
+    "tooltip_bg": "#ffffff",
+    "map_bg": [226, 234, 242],
+    "map_outline_fill": [190, 212, 232, 210],
+    "map_outline_line": [14, 116, 144, 190],
+    "map_grid_glow": [2, 132, 199, 60],
+    "map_grid_core": [3, 105, 161, 230],
+    "map_marker_stroke": [15, 31, 46, 220],
+    "map_label_text": [19, 38, 58, 255],
+    "map_label_outline": [255, 255, 255, 255],
+    "map_region_text": [71, 98, 124, 190],
+}
+
+THEMES = {"Dark": DARK, "Light": LIGHT}
+THEME_KEY = "theme_choice"
+
+
+def current_theme() -> dict:
+    """Active token set, from the sidebar appearance control (defaults to dark)."""
+    return THEMES.get(st.session_state.get(THEME_KEY) or "Dark", DARK)
+
+
+# ----------------------------------------------------------------------------
+# Icons (inline SVG, stroke = currentColor so they follow the theme)
+# ----------------------------------------------------------------------------
+_ICON_PATHS = {
+    "bolt": '<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>',
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    "leaf": '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2 21c0-3 1.9-5.4 5.1-6C9.5 14.5 12 13 13 12"/>',
+    "activity": '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+    "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    "gauge": '<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/>',
+    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    "dollar": '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    "alert": '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    "cpu": '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+    "cloud": '<path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+    "tools": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+    "wind": '<path d="M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2"/>',
+    "droplet": '<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>',
+    "thermo": '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+}
+
+# Keyword → icon for KPI cards, matched against the lowercased label.
+_KPI_ICON_RULES = [
+    ("co₂", "leaf"), ("tree", "leaf"), ("household", "sun"), ("renewable", "leaf"),
+    ("revenue", "dollar"), ("roic", "dollar"), ("o&m", "tools"), ("capital", "dollar"),
+    ("payback", "dollar"), ("net operating", "dollar"), ("alarm", "alert"), ("critical", "alert"),
+    ("warning", "alert"), ("comms", "alert"), ("forced", "alert"), ("overdue", "tools"),
+    ("maintenance", "tools"), ("in progress", "tools"), ("inverter", "cpu"), ("scheduled", "clock"),
+    ("temperature", "thermo"), ("temp", "thermo"), ("humidity", "droplet"), ("rain", "droplet"),
+    ("wind", "wind"), ("cloud", "cloud"), ("weather", "cloud"), ("irradiance", "sun"),
+    ("energy", "bolt"), ("yield", "bolt"), ("output", "activity"), ("generation", "bolt"),
+    ("availability", "shield"), ("reliab", "shield"), ("health", "shield"),
+    ("performance", "gauge"), ("ratio", "gauge"), ("pr", "gauge"), ("capacity", "target"),
+    ("target", "target"),
+]
+
+
+def icon(name: str, size: int = 18) -> str:
+    path = _ICON_PATHS.get(name, _ICON_PATHS["activity"])
+    return (
+        f'<svg class="ui-icon" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+        f'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        f'aria-hidden="true">{path}</svg>'
+    )
+
+
+def _icon_for_label(label: str) -> str:
+    lowered = label.lower()
+    for keyword, name in _KPI_ICON_RULES:
+        if keyword in lowered:
+            return name
+    return "activity"
+
+
+# ----------------------------------------------------------------------------
+# CSS
+# ----------------------------------------------------------------------------
+_BODY_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+.stApp { background: var(--bg); color: var(--ink); }
+html, body, [class*="css"], [data-testid="stAppViewContainer"] { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+h1, h2, h3, h4 { font-family: 'Inter', system-ui, sans-serif !important; letter-spacing: -.02em; color: var(--ink-strong) !important; font-weight: 700; }
+header[data-testid="stHeader"] { background: var(--bg); border-bottom: 1px solid transparent; }
+.cal-wrap { border:1px solid var(--line); border-radius:12px; background:var(--panel); padding:14px 16px; overflow-x:auto; }
+.cal { display:grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap:3px; }
+.cal-cell { width:13px; height:13px; border-radius:3px; box-sizing:border-box; }
+.cal-cell.cal-l0 { background: var(--input); }
+.cal-cell.cal-l1 { background:#0e4429; }
+.cal-cell.cal-l2 { background:#006d32; }
+.cal-cell.cal-l3 { background:#26a641; }
+.cal-cell.cal-l4 { background:#39d353; }
+.cal-foot { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; font-size:12px; color:var(--muted); }
+.cal-legend { display:flex; align-items:center; gap:4px; }
+.cal-legend .cal-cell { width:11px; height:11px; }
+.block-container { padding-top: 4.25rem; padding-bottom: 2.5rem; }
+section.main > div { max-width: 1800px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+
+/* Sidebar */
+[data-testid="stSidebar"] { background: var(--sidebar); border-right: 1px solid var(--line); }
+[data-testid="stSidebar"][data-collapsed="false"] { min-width: 220px; }
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding: 0.55rem 0.85rem 1rem; }
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding: 0; }
+
+/* Responsive layout: the content area is a size container, so its rules react to
+   the space actually left by the sidebar (collapsed, expanded or user-resized)
+   rather than to a fixed breakpoint. */
+[data-testid="stMainBlockContainer"], .block-container {
+  container-type: inline-size;
+  max-width: 1800px;
+  transition: padding 0.25s ease;
+}
+@container (min-width: 1100px) {
+  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] { gap: 1.1rem; }
+}
+@container (max-width: 900px) {
+  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: calc(50% - 0.6rem) !important; flex: 1 1 calc(50% - 0.6rem) !important; }
+  [data-testid="stMainBlockContainer"] .topbar { flex-wrap: wrap; gap: 6px 14px; }
+}
+@container (max-width: 560px) {
+  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 100% !important; flex: 1 1 100% !important; }
+}
+.brand { display:flex; align-items:center; gap:11px; padding: 6px 2px 15px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.brand-mark { width: 40px; height: 40px; border-radius: 12px; flex: 0 0 40px;
+  background: #166534; color: #ffffff;
+  display:flex; align-items:center; justify-content:center; box-shadow: 0 6px 18px rgba(34,197,94,.25); }
+.brand-name { font-size: 13px; font-weight: 700; color: var(--ink-strong); letter-spacing: .08em; }
+.brand-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.brand-state { display:flex; align-items:center; gap:6px; font-size:10px; color:var(--accent-text); margin-top:5px; font-weight:700; }
+.live-dot { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.12); }
+.side-label { display:flex; justify-content:space-between; align-items:center; font-size: 10px; text-transform: uppercase;
+  letter-spacing: .14em; color: var(--muted); font-weight: 700; margin: 14px 0 7px; }
+.side-label small { font-size:9px; letter-spacing:.04em; text-transform:none; color:var(--muted); font-weight:600; }
+.chip-row { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { display:inline-flex; align-items:center; gap:6px; font-size: 11px; font-weight: 600; padding: 5px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel2); color: var(--ink); }
+.clock { font-size: 11px; color: var(--label); font-weight: 600; }
+.status-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+.status-card { display:flex; align-items:center; min-height:48px; gap:7px; padding:8px 9px; border:1px solid var(--line);
+  border-radius:9px; background:var(--panel2); }
+.status-card > div { display:flex; flex:1; justify-content:space-between; align-items:center; min-width:0; }
+.status-card span { font-size:10px; color:var(--muted); }
+.status-card b { font-size:14px; color:var(--ink-strong); }
+.status-card .led { flex:0 0 8px; margin-right:0; }
+.side-foot { margin-top:14px; padding:10px 11px; border:1px solid var(--line); border-radius:9px;
+  background:var(--panel2); font-size:10px; color:var(--muted); }
+.side-foot-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:3px; }
+.side-foot-note { margin-top:7px; padding-top:7px; border-top:1px solid var(--line); text-align:center; }
+
+/* KPI tiles */
+.kpi { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid #22c55e;
+  border-radius: 10px; padding: 14px 16px; height: 100%; box-shadow: var(--shadow); position: relative; }
+.kpi.cyan { border-left-color: #38bdf8; }
+.kpi.amber { border-left-color: #facc15; }
+.kpi.red { border-left-color: #ef4444; }
+.kpi-top { display:flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.kpi-icon { width: 30px; height: 30px; border-radius: 9px; display:flex; align-items:center; justify-content:center;
+  background: var(--panel); border: 1px solid var(--line); color: var(--accent-text); flex: 0 0 30px; }
+.kpi.cyan .kpi-icon { color: var(--cyan-text); }
+.kpi.amber .kpi-icon { color: var(--amber-text); }
+.kpi.red .kpi-icon { color: var(--red-text); }
+.kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .12em; }
+.kpi .value { font-size: 24px; font-weight: 700; margin-top: 6px; color: var(--ink-strong); letter-spacing: -.02em; }
+.kpi .sub { color: var(--label); font-size: 12px; margin-top: 4px; }
+
+/* Status pills and LEDs */
+.pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.led { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:middle; }
+.led.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(128,128,128,.35); } 50% { box-shadow:0 0 0 6px rgba(128,128,128,0); } }
+
+/* Section headers */
+.sec { font-size:13px; color: var(--label); text-transform:uppercase; letter-spacing:.12em; font-weight:700; margin:18px 0 10px; border-bottom:1px solid var(--line); padding-bottom:8px; display:flex; align-items:center; gap:8px; }
+.sec .ui-icon { color: var(--accent-text); }
+.hero { font-size:30px; font-weight:700; margin:0; color: var(--ink-strong); letter-spacing:-.03em; }
+.eyebrow { color: var(--accent-text); font-size:11px; letter-spacing:.2em; text-transform:uppercase; font-weight:700; }
+.muted { color: var(--muted); font-size: 13px; }
+.topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid var(--line); background: var(--panel); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:12px; color: var(--label); box-shadow: var(--shadow); }
+.topbar-title { display:block; color:var(--ink-strong); font-size:13px; font-weight:700; margin-bottom:2px; }
+
+/* Weather tiles */
+.wx { background: var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+.wx .v { font-size:20px; font-weight:700; margin-top:4px; color: var(--ink-strong); }
+.wx .l { color: var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; }
+
+/* Progress bar */
+.bar { background: var(--input); border:1px solid var(--line); border-radius:999px; height:10px; overflow:hidden; }
+.bar > div { height:100%; border-radius:999px; background: linear-gradient(90deg,#16a34a,#22c55e); }
+
+/* Notices */
+.notice { color: var(--label); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; font-size: 12px; }
+
+/* Plant directory rows */
+.dir-row { display:flex; align-items:center; gap:10px; background: linear-gradient(150deg, var(--panel2), var(--panel));
+  border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; box-shadow: var(--shadow); }
+.dir-name { font-size:13px; font-weight:700; color: var(--ink-strong); }
+.dir-val { font-size:15px; font-weight:700; color: var(--ink-strong); margin-bottom:4px; }
+
+/* Streamlit metrics and containers */
+[data-testid="stMetric"] { background: var(--panel); border:1px solid var(--line); padding:14px 16px; border-radius:10px; box-shadow: var(--shadow); }
+[data-testid="stMetricValue"] { color: var(--ink-strong); }
+[data-testid="stMetricLabel"] { color: var(--label); }
+div[data-testid="stDataFrame"], div[data-testid="stPlotlyChart"] { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+[data-testid="stExpander"] { background: var(--panel); border:1px solid var(--line); border-radius:12px; }
+.stCaption, [data-testid="stCaptionContainer"] { color: var(--muted) !important; }
+hr { border-color: var(--line) !important; }
+
+/* Sidebar view buttons */
+[data-testid="stSidebar"] [data-testid="stButton"] > button { width:100%; min-height:38px; text-align:left;
+  padding:8px 11px; border-radius:8px; transition:none; }
+[data-testid="stSidebar"] [data-testid="stButton"] > button p { font-size:12px; }
+[data-testid="stSidebar"] [data-testid="stButton"] > button:hover { border-color:#16a34a88; }
+[data-testid="stSidebar"] [data-testid="stButton"] > button:focus-visible { outline:2px solid #22c55e88; outline-offset:2px; }
+.workspace-current { display:flex; align-items:flex-start; gap:10px; margin:7px 0 2px; padding:10px;
+  border:1px solid var(--line); border-radius:9px; background:var(--panel2); }
+.workspace-current-icon { display:flex; align-items:center; justify-content:center; flex:0 0 30px; height:30px;
+  border-radius:8px; background:#16a34a18; font-size:16px; }
+.workspace-current-label { color:var(--accent-text); font-size:9px; font-weight:700; letter-spacing:.12em; }
+.workspace-current-name { margin-top:2px; color:var(--ink-strong); font-size:12px; font-weight:700; }
+.workspace-current-description { margin-top:2px; color:var(--muted); font-size:10px; line-height:1.35; }
+
+/* Form controls */
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label { color: var(--label) !important; font-weight: 500; }
+[data-baseweb="select"] > div, [data-baseweb="input"] > div, [data-testid="stDateInput"] input,
+[data-testid="stNumberInput"] input { background: var(--input) !important; color: var(--ink) !important; border-color: var(--line) !important; border-radius:8px !important; }
+[data-testid="stSidebar"] [data-baseweb="segmented"] { border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
+.stButton > button { border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-weight: 600; }
+.stButton > button:hover { border-color: #22c55e; color: var(--ink-strong); }
+[data-testid="stBaseButton-primary"] { background: #16a34a !important; border-color: #16a34a !important; color: #ffffff !important; }
+.stTabs [data-baseweb="tab-list"] { gap: 6px; }
+.stTabs [data-baseweb="tab"] { background: transparent; color: var(--muted); }
+[data-testid="stToggle"] label p { color: var(--label) !important; font-size: 12px; }
+"""
+
+
+def _root_vars(t: dict) -> str:
+    keys = {
+        "bg": "bg", "bg2": "bg2", "panel": "panel", "panel2": "panel2", "line": "line",
+        "ink": "ink", "ink_strong": "ink-strong", "muted": "muted", "label": "label",
+        "sidebar": "sidebar", "input": "input", "accent_text": "accent-text",
+        "cyan_text": "cyan-text", "amber_text": "amber-text", "red_text": "red-text", "shadow": "shadow",
+    }
+    decls = "; ".join(f"--{css}: {t[key]}" for key, css in keys.items())
+    return f":root {{ {decls}; }}"
+
+
+def _nav_styles(t: dict) -> dict:
+    return {
+        "container": {"padding": "4px 0", "background-color": "transparent"},
+        "icon": {"color": "#22c55e", "font-size": "16px"},
+        "nav-link": {"font-size": "13px", "text-align": "left", "margin": "2px 0", "padding": "9px 12px",
+                     "border-radius": "10px", "color": t["label"], "--hover-color": t["panel2"]},
+        "nav-link-selected": {"background-color": "#16a34a22", "color": t["ink_strong"],
+                              "border": "1px solid #16a34a66", "font-weight": "600"},
+    }
+
+
+def nav_styles() -> dict:
+    return _nav_styles(current_theme())
+
+
+def inject_css(theme: dict | None = None) -> None:
+    t = theme or current_theme()
+    st.markdown(f"<style>{_root_vars(t)}{_BODY_CSS}</style>", unsafe_allow_html=True)
+
+
+# ----------------------------------------------------------------------------
+# Components
+# ----------------------------------------------------------------------------
+def section(title: str, icon_name: str | None = None) -> None:
+    glyph = icon(icon_name, 16) if icon_name else ""
+    st.markdown(f'<div class="sec">{glyph}<span>{title}</span></div>', unsafe_allow_html=True)
+
+
+def status_pill(status: str) -> str:
+    color = STATUS_COLORS.get(status, "#64748b")
+    return (
+        f'<span class="pill" style="background:{color}22;color:{color};border:1px solid {color}66;">'
+        f"{status}</span>"
+    )
+
+
+def led(status: str, pulse: bool = False) -> str:
+    color = STATUS_COLORS.get(status, "#64748b")
+    cls = "led pulse" if pulse else "led"
+    return f'<span class="{cls}" style="background:{color};color:{color};"></span>'
+
+
+def kpi(label: str, value: str, sub: str = "", tone: str = "", icon_name: str | None = None) -> str:
+    glyph = icon(icon_name or _icon_for_label(label), 16)
+    return (
+        f'<div class="kpi {tone}"><div class="kpi-top"><div class="label">{label}</div>'
+        f'<div class="kpi-icon">{glyph}</div></div>'
+        f'<div class="value">{value}</div><div class="sub">{sub}</div></div>'
+    )
+
+
+def progress(label: str, pct: float, right: str = "") -> None:
+    pct = max(0.0, min(100.0, pct))
+    st.markdown(
+        f'<div class="muted" style="display:flex;justify-content:space-between;">'
+        f'<span>{label}</span><span>{right}</span></div>'
+        f'<div class="bar"><div style="width:{pct:.1f}%"></div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def gauge(value: float, title: str, suffix: str = "%", vmin: float = 0, vmax: float = 100,
+          bands: tuple[tuple[float, float, str], ...] | None = None, height: int = 210) -> go.Figure:
+    t = current_theme()
+    steps = [{"range": [a, b], "color": c} for a, b, c in (bands or ((vmin, vmax, "#16a34a55"),))]
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number",
+            value=value,
+            number={"suffix": suffix, "font": {"family": "Inter, sans-serif", "size": 28, "color": t["ink_strong"]}},
+            title={"text": title, "font": {"size": 13, "color": t["muted"]}},
+            gauge={
+                "axis": {"range": [vmin, vmax], "tickcolor": t["muted"], "tickfont": {"color": t["muted"], "size": 10}},
+                "bar": {"color": ACCENT, "thickness": 0.28},
+                "bgcolor": t["input"],
+                "borderwidth": 0,
+                "steps": steps,
+            },
+        )
+    )
+    return _layout(fig, height=height, margin=dict(l=18, r=18, t=40, b=0))
+
+
+def _layout(fig: go.Figure, height: int = 320, margin: dict | None = None) -> go.Figure:
+    t = current_theme()
+    fig.update_layout(
+        template=t["plotly"],
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="IBM Plex Sans, sans-serif", color=t["plot_font"], size=12),
+        height=height,
+        margin=margin or dict(l=10, r=10, t=36, b=10),
+        legend=dict(orientation="h", y=1.12, x=0, bgcolor="rgba(0,0,0,0)"),
+        hoverlabel=dict(bgcolor=t["tooltip_bg"], bordercolor=t["line"], font_color=t["ink"]),
+    )
+    fig.update_xaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
+    fig.update_yaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
+    return fig
+
+
+def layout(fig: go.Figure, height: int = 320) -> go.Figure:
+    return _layout(fig, height=height)
