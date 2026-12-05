@@ -1,4 +1,6 @@
 # Solar Operations Control Center
+https://solar-operations-monitoring-dashboard.streamlit.app/
+
 
 A Streamlit dashboard for a simulated Philippine solar portfolio: plant status,
 performance, weather, BESS, PPC control, inverters, alarms, equipment and
