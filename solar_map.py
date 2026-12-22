@@ -220,7 +220,7 @@ def build_deck(
 
     tooltip = {
         "html": (
-            "<div style='font-family:IBM Plex Sans,sans-serif;min-width:200px'>"
+            "<div style='font-family:Inter,system-ui,sans-serif;min-width:200px'>"
             "<div style='font-weight:700;font-size:13px'>{Site}</div>"
             "<div style='color:#8ea3b8;font-size:11px;margin-bottom:6px'>{Location} · {Capacity (MWp)} MWp</div>"
             "<table style='font-size:12px;width:100%'>"

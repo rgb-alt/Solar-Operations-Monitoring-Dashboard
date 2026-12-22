@@ -44,6 +44,13 @@ def _pick_status(r: random.Random, critical: float, warning: float, offline: flo
     return "Online"
 
 
+def _hex_to_rgba(color: str, alpha: float) -> str:
+    """'#rrggbb' → 'rgba(r,g,b,a)'. Plotly rejects 8-digit hex with alpha appended."""
+    h = color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r},{g},{b},{alpha})"
+
+
 def _worst(statuses) -> str:
     order = {"Critical": 0, "Offline": 1, "Warning": 2, "Online": 3}
     statuses = list(statuses)
@@ -322,7 +329,7 @@ def sld_figure(site: str, now: datetime, ac_mw: float) -> go.Figure:
     def box(x0, y0, x1, y1, status, title, body=""):
         color = STATUS_COLORS.get(status, "#64748b")
         shapes.append(dict(type="rect", x0=x0, y0=y0, x1=x1, y1=y1, line=dict(color=color, width=2),
-                           fillcolor=f"{color}1f"))
+                           fillcolor=_hex_to_rgba(color, 0.12)))
         if title or body:
             notes.append(dict(x=(x0 + x1) / 2, y=(y0 + y1) / 2,
                               text=f"<b>{title}</b><br>{body}" if body else f"<b>{title}</b>",

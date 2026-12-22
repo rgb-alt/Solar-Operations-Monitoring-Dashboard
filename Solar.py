@@ -20,6 +20,7 @@ import equipment as eq
 import grid_compliance
 import ppc
 import report_page
+import sim_page
 import solar_data as sd
 from solar_data import SITES, SITE_NAMES, STATUS_COLORS, now_pht
 from solar_map import build_deck, picked_site
@@ -52,16 +53,27 @@ if pick and pick != st.session_state.get("_last_map_pick"):
     st.session_state["_last_map_pick"] = pick
 
 
-NAV_ICONS = {
-    "Executive overview": "🏭",
-    "Philippines asset map": "🗺️",
-    "Solar operations": "⚡",
-    "BESS operations": "🔋",
-    "PPC control center": "🎛️",
-    "Inverter analytics": "🔌",
-    "Alarm center": "🚨",
-    "Reports & downloads": "📄",
-}
+# Sidebar navigation: groups in display order. Icons are Material Symbols, so they match.
+NAV_GROUPS = [
+    ("Monitor", [
+        ("Executive overview", ":material/factory:"),
+        ("Philippines asset map", ":material/map:"),
+        ("Solar operations", ":material/solar_power:"),
+        ("Inverter analytics", ":material/developer_board:"),
+    ]),
+    ("Storage & control", [
+        ("BESS operations", ":material/battery_charging_full:"),
+        ("PPC control center", ":material/tune:"),
+    ]),
+    ("Operations", [
+        ("Alarm center", ":material/notification_important:"),
+        ("Simulation Center", ":material/science:"),
+    ]),
+    ("Reporting", [
+        ("Reports & downloads", ":material/summarize:"),
+    ]),
+]
+NAV_ICONS = {name: icon_name for _, items in NAV_GROUPS for name, icon_name in items}
 NAV_DESCRIPTIONS = {
     "Executive overview": "Portfolio KPIs and operating summary",
     "Philippines asset map": "Geographic plant status and live output",
@@ -71,6 +83,7 @@ NAV_DESCRIPTIONS = {
     "Inverter analytics": "Inverter fleet and equipment health",
     "Alarm center": "Active events, history and maintenance",
     "Reports & downloads": "Build and export portfolio reports",
+    "Simulation Center": "Demonstration simulation (not plant data)",
 }
 SECTIONS = list(NAV_ICONS)
 snapshot = sd.portfolio_snapshot()
@@ -92,11 +105,6 @@ with st.sidebar:
     st.segmented_control("Theme", ["Dark", "Light"], default="Dark", key=THEME_KEY,
                          label_visibility="collapsed")
 
-    st.markdown(
-        f"<div class='side-label'><span>Workspace</span><small>{len(SECTIONS)} views</small></div>",
-        unsafe_allow_html=True,
-    )
-
     def _set_view(view_name: str) -> None:
         st.session_state["nav"] = view_name
 
@@ -104,15 +112,24 @@ with st.sidebar:
     if section_name not in SECTIONS:
         section_name = SECTIONS[0]
         st.session_state["nav"] = section_name
-    for view_index, view_name in enumerate(SECTIONS):
-        st.button(
-            f"{NAV_ICONS[view_name]}  {view_name}",
-            key=f"nav_view_{view_index}",
-            type="primary" if view_name == section_name else "secondary",
-            width="stretch",
-            on_click=_set_view,
-            args=(view_name,),
-        )
+    st.markdown(
+        f"<div class='side-label'><span>Workspace</span><small>{len(SECTIONS)} views</small></div>",
+        unsafe_allow_html=True,
+    )
+    view_index = 0
+    for group_name, items in NAV_GROUPS:
+        st.markdown(f"<div class='nav-group'>{group_name}</div>", unsafe_allow_html=True)
+        for view_name, icon_name in items:
+            st.button(
+                view_name,
+                key=f"nav_view_{view_index}",
+                icon=icon_name,
+                type="primary" if view_name == section_name else "secondary",
+                width="stretch",
+                on_click=_set_view,
+                args=(view_name,),
+            )
+            view_index += 1
     st.caption(NAV_DESCRIPTIONS[section_name])
 
     st.markdown("<div class='side-label'><span>Scope & period</span></div>", unsafe_allow_html=True)
@@ -211,7 +228,7 @@ def live_panel(snap: pd.DataFrame) -> None:
                 f"""
                 <div class="kpi" style="border-left-color:{STATUS_COLORS[row['Status']]};">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span style="font-family:Orbitron;font-size:14px;">{led(row['Status'], pulse=row['Status'] != 'Online')}{name}</span>
+                    <span style="font-size:13px;font-weight:600;">{led(row['Status'], pulse=row['Status'] != 'Online')}{name}</span>
                     {status_pill(row['Status'])}
                   </div>
                   <div class="muted">{spec['location']} · {spec['role']}</div>
@@ -231,7 +248,12 @@ def exec_kpis() -> None:
     fin = sd.financials(scope, hist) if not hist.empty else {"revenue": 0, "roic": 0, "net": 0, "payback_years": 0}
     total_mwh = hist["Yield (MWh)"].sum()
     current_mw = snap_scope["Output (MW)"].sum()
-    avail = hist["Availability (%)"].mean() if not hist.empty else 0
+    # Capacity-weighted, as the KPI label states: large plants count proportionally more.
+    if not hist.empty:
+        cap_w = hist["Site"].map(lambda s: SITES[s]["capacity_mwp"]).astype(float)
+        avail = float((hist["Availability (%)"] * cap_w).sum() / cap_w.sum())
+    else:
+        avail = 0
     pr = hist["PR (%)"].mean() if not hist.empty else 0
     cf = total_mwh / (capacity_scope * 24 * days) * 100 if capacity_scope else 0
     co2 = hist["CO₂ avoided (t)"].sum()
@@ -407,7 +429,7 @@ def page_plant_performance() -> None:
 
 
 def solar_yield_calendar() -> None:
-    """GitHub-style contribution calendar: one cell per day, weeks as columns, shaded by yield."""
+    """Daily yield heatmap: one cell per day, weeks as columns, shaded by yield."""
     section("Yield calendar · last 12 months", "sun")
     daily = (
         ALL_HISTORY[ALL_HISTORY["Site"].isin(scope)]
@@ -449,8 +471,9 @@ def page_weather() -> None:
     g = st.columns(4)
     readings = [sd.live_weather(s, now_pht()) for s in scope]
     avg = lambda key: sum(w[key] for w in readings) / len(readings)
-    g[0].plotly_chart(gauge(avg("ghi"), "GHI (W/m²)", " ", 0, 1200, ((0, 400, "#16a34a33"), (400, 800, "#16a34a66"), (800, 1200, "#22c55e99"))), width="stretch")
-    g[1].plotly_chart(gauge(avg("poa"), "POA irradiance (W/m²)", " ", 0, 1200, ((0, 400, "#16a34a33"), (400, 800, "#16a34a66"), (800, 1200, "#22c55e99"))), width="stretch")
+    irradiance_bands = ((0, 400, "rgba(34,197,94,0.2)"), (400, 800, "rgba(34,197,94,0.4)"), (800, 1200, "rgba(34,197,94,0.6)"))
+    g[0].plotly_chart(gauge(avg("ghi"), "GHI (W/m²)", " ", 0, 1200, irradiance_bands), width="stretch")
+    g[1].plotly_chart(gauge(avg("poa"), "POA irradiance (W/m²)", " ", 0, 1200, irradiance_bands), width="stretch")
     g[2].plotly_chart(gauge(avg("dni"), "DNI (W/m²)", " ", 0, 1100), width="stretch")
     g[3].plotly_chart(gauge(avg("dhi"), "DHI (W/m²)", " ", 0, 400), width="stretch")
     today_psh = ALL_HISTORY[(ALL_HISTORY["Site"].isin(scope)) & (ALL_HISTORY["Date"].dt.date == TODAY)]["PSH (kWh/m²)"]
@@ -640,7 +663,7 @@ def page_analytics() -> None:
         st.plotly_chart(layout(fig, 320), width="stretch")
     with l2:
         st.plotly_chart(gauge(hist["PR (%)"].mean() if not hist.empty else 0, "Period performance ratio", vmin=50, vmax=100,
-                              bands=((50, 75, "#7f1d1d66"), (75, 82, "#92400e66"), (82, 100, "#14532d88"))), width="stretch")
+                              bands=((50, 75, "rgba(127,29,29,0.4)"), (75, 82, "rgba(146,64,14,0.4)"), (82, 100, "rgba(20,83,45,0.53)"))), width="stretch")
 
     section("Curtailment monitoring")
     cur = hist.groupby(["Date", "Site"], as_index=False)["Curtailed (MWh)"].sum()
@@ -1219,6 +1242,7 @@ PAGES = {
     "Inverter analytics": page_inverter_analytics,
     "Alarm center": page_alarm_center,
     "Reports & downloads": lambda: report_page.render(scope, ALL_HISTORY, snapshot, now_pht(), TODAY),
+    "Simulation Center": sim_page.render,
 }
 
 if not scope:
