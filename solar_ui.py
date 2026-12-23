@@ -159,8 +159,10 @@ _BODY_CSS = """
 html, body, [class*="css"], [data-testid="stAppViewContainer"] { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
 h1, h2, h3, h4 { font-family: 'Inter', system-ui, sans-serif !important; letter-spacing: -.02em; color: var(--ink-strong) !important; font-weight: 700; }
 header[data-testid="stHeader"] { background: var(--bg); border-bottom: 1px solid transparent; }
-[data-testid="stAppDeployButton"], [data-testid="stMainMenu"],
-[data-testid="stMainMenuItem-source"] { display: none !important; }
+[data-testid="stAppDeployButton"], #MainMenu, [data-testid="stMainMenu"],
+[data-testid="stMainMenuButton"], [data-testid="stMainMenuItem-source"] {
+  display: none !important;
+}
 footer { visibility: hidden; }
 .cal-wrap { border:1px solid var(--line); border-radius:12px; background:var(--panel); padding:14px 16px; overflow-x:auto; }
 .cal { display:grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap:3px; }
