@@ -159,7 +159,7 @@ _BODY_CSS = """
 html, body, [class*="css"], [data-testid="stAppViewContainer"] { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
 h1, h2, h3, h4 { font-family: 'Inter', system-ui, sans-serif !important; letter-spacing: -.02em; color: var(--ink-strong) !important; font-weight: 700; }
 header[data-testid="stHeader"] { background: var(--bg); border-bottom: 1px solid transparent; }
-[data-testid="stAppDeployButton"], #MainMenu, [data-testid="stMainMenu"],
+[data-testid="stToolbar"], [data-testid="stAppDeployButton"], #MainMenu, [data-testid="stMainMenu"],
 [data-testid="stMainMenuButton"], [data-testid="stMainMenuItem-source"] {
   display: none !important;
 }
