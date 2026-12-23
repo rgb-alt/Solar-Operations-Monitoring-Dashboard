@@ -190,12 +190,14 @@ section.main > div { max-width: 1800px; }
   container-type: inline-size;
   max-width: 1800px;
   transition: padding 0.25s ease;
+  --dashboard-gap: 1rem;
 }
-@container (min-width: 1100px) {
-  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] { gap: 1.1rem; }
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"],
+[data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {
+  gap: var(--dashboard-gap);
 }
 @container (max-width: 900px) {
-  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: calc(50% - 0.6rem) !important; flex: 1 1 calc(50% - 0.6rem) !important; }
+  [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: calc(50% - 0.5rem) !important; flex: 1 1 calc(50% - 0.5rem) !important; }
   [data-testid="stMainBlockContainer"] .topbar { flex-wrap: wrap; gap: 6px 14px; }
 }
 @container (max-width: 560px) {
@@ -242,17 +244,29 @@ section.main > div { max-width: 1800px; }
   font-variant-numeric: tabular-nums; }
 .kpi .sub { color: var(--label); font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
+/* Compact HMI cards (single-screen overview) */
+.hmi-grid { display:grid; gap:12px; }
+.hmi-card { background: var(--panel); border:1px solid var(--line); border-left:3px solid var(--line);
+  border-radius:6px; padding:9px 12px; min-width:0; }
+.hmi-row { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; }
+.hmi-name { color: var(--ink-strong); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hmi-value { font-size:20px; font-weight:600; color: var(--ink-strong); margin:4px 0 2px; font-variant-numeric: tabular-nums; }
+.hmi-value span { font-size:12px; font-weight:500; color: var(--muted); }
+.hmi-card .sub { font-size:11px; color: var(--label); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpi { padding: 10px 12px; }
+.kpi .value { font-size: 20px; margin-top: 4px; }
+
 /* Status pills and LEDs */
 .pill { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
 .led { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; vertical-align:middle; }
 
 /* Section headers */
-.sec { font-size:12px; color: var(--ink-strong); text-transform:uppercase; letter-spacing:.06em; font-weight:600; margin:20px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; display:flex; align-items:center; gap:8px; }
+.sec { font-size:12px; color: var(--ink-strong); text-transform:uppercase; letter-spacing:.05em; font-weight:600; margin:8px 0; border-bottom:1px solid var(--line); padding-bottom:6px; display:flex; align-items:center; gap:8px; }
 .sec .ui-icon { color: var(--muted); }
 .hero { font-size:24px; font-weight:600; margin:0; color: var(--ink-strong); letter-spacing:-.01em; }
 .eyebrow { color: var(--muted); font-size:11px; letter-spacing:.04em; text-transform:uppercase; font-weight:600; }
 .muted { color: var(--muted); font-size: 13px; }
-.topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid var(--line); background: var(--panel); border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:12px; color: var(--label); font-variant-numeric: tabular-nums; }
+.topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; border:1px solid var(--line); background: var(--panel); border-radius:6px; padding:8px 12px; font-size:12px; color: var(--label); font-variant-numeric: tabular-nums; }
 .topbar-title { display:block; color:var(--ink-strong); font-size:14px; font-weight:600; margin-bottom:1px; }
 
 /* Weather tiles */
@@ -309,8 +323,22 @@ hr { border-color: var(--line) !important; }
 [data-baseweb="select"] > div, [data-baseweb="input"] > div, [data-testid="stDateInput"] input,
 [data-testid="stNumberInput"] input { background: var(--input) !important; color: var(--ink) !important; border-color: var(--line) !important; border-radius:8px !important; }
 [data-testid="stSidebar"] [data-baseweb="segmented"] { border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
+button[data-variant="segmented_control"][aria-checked="true"] { background:#15803d !important; color:#ffffff !important; }
+button[data-variant="segmented_control"][aria-checked="true"] * { color:#ffffff !important; }
+button[data-variant="segmented_control"][aria-checked="false"] { background:var(--panel2) !important; color:var(--ink) !important; }
+button[data-variant="segmented_control"][aria-checked="false"] * { color:var(--ink) !important; }
 .stButton > button { border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-weight: 500; }
 .stButton > button:hover { border-color: var(--accent-text); color: var(--ink-strong); }
+
+/* Grafana-style panels: bordered tiles, compact padding, coloured top edge on stat panels.
+   Figma-style cards: 10px radius, calm section headers on an 8px spacing rhythm. */
+div[data-testid="stPlotlyChart"], div[data-testid="stDataFrame"] { border-radius: 10px !important; padding: 6px; background: var(--panel); }
+.kpi, .hmi-card, .wx, .notice { border-radius: 10px !important; }
+.kpi { border-top: 2px solid var(--accent-text); }
+.kpi.cyan { border-top-color: var(--cyan-text); }
+.kpi.amber { border-top-color: var(--amber-text); }
+.kpi.red { border-top-color: var(--red-text); }
+[data-testid="stVerticalBlock"] { gap: 0.75rem; }
 [data-testid="stBaseButton-primary"] { background: #15803d !important; border-color: #15803d !important; color: #ffffff !important; }
 .stTabs [data-baseweb="tab-list"] { gap: 6px; }
 .stTabs [data-baseweb="tab"] { background: transparent; color: var(--muted); }
@@ -391,7 +419,7 @@ def progress(label: str, pct: float, right: str = "") -> None:
 
 
 def gauge(value: float, title: str, suffix: str = "%", vmin: float = 0, vmax: float = 100,
-          bands: tuple[tuple[float, float, str], ...] | None = None, height: int = 210) -> go.Figure:
+          bands: tuple[tuple[float, float, str], ...] | None = None, height: int = 250) -> go.Figure:
     t = current_theme()
     steps = [{"range": [a, b], "color": c} for a, b, c in (bands or ((vmin, vmax, "rgba(34,197,94,0.25)"),))]
     fig = go.Figure(
@@ -409,7 +437,9 @@ def gauge(value: float, title: str, suffix: str = "%", vmin: float = 0, vmax: fl
             },
         )
     )
-    return _layout(fig, height=height, margin=dict(l=18, r=18, t=40, b=0))
+    # Half-gauges place the value just below the arc, so keep the drawing area clear of the bottom edge.
+    fig.update_traces(domain=dict(x=[0, 1], y=[0.14, 1.0]))
+    return _layout(fig, height=height, margin=dict(l=18, r=18, t=40, b=12))
 
 
 def _layout(fig: go.Figure, height: int = 320, margin: dict | None = None) -> go.Figure:
@@ -420,12 +450,17 @@ def _layout(fig: go.Figure, height: int = 320, margin: dict | None = None) -> go
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, system-ui, sans-serif", color=t["plot_font"], size=12),
         height=height,
-        margin=margin or dict(l=10, r=10, t=36, b=10),
-        legend=dict(orientation="h", y=1.12, x=0, bgcolor="rgba(0,0,0,0)"),
+        margin=margin or dict(l=10, r=10, t=36, b=44),
+        # Legend sits under the plot so it never collides with the chart title.
+        legend=dict(orientation="h", yanchor="top", y=-0.16, x=0, bgcolor="rgba(0,0,0,0)",
+                    font=dict(color=t["ink"], size=12)),
         hoverlabel=dict(bgcolor=t["tooltip_bg"], bordercolor=t["line"], font_color=t["ink"]),
     )
     fig.update_xaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
     fig.update_yaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
+    # Chart titles use the theme ink colour and a compact size, matching the section headers.
+    if fig.layout.title.text:
+        fig.update_layout(title=dict(font=dict(size=13, color=t["ink"]), x=0, xanchor="left", pad=dict(l=0)))
     return fig
 
 

@@ -355,3 +355,43 @@ def test_cloud_scenario_reduces_generation() -> None:
     while state.sim_time < E.SIM_START.replace(hour=11, minute=30):
         E.step_once(state)
     assert state.latest["Available (MW)"] > cloudy
+
+# ----------------------------------------------------------------------------
+# Single-line diagram adapters
+# ----------------------------------------------------------------------------
+def test_sld_simulation_trip_opens_group_breaker() -> None:
+    import sim_sld
+    state = E.new_state()
+    state.sim_time = state.sim_time.replace(hour=12)
+    E.apply_action(state, {"type": "set", "key": "cloud_cover", "value": 0.0})
+    closed_before = sim_sld.simulation_model(state)["groups"][0]["breaker"]["closed"]
+    for unit in (1, 2, 3, 4, 5):
+        E.apply_action(state, {"type": "trip", "unit": unit})
+    model = sim_sld.simulation_model(state)
+    assert closed_before is True
+    assert model["groups"][0]["breaker"]["closed"] is False
+    assert model["groups"][0]["status"] == "Critical"
+    assert model["groups"][1]["breaker"]["closed"] is True
+
+
+def test_sld_simulation_comms_loss_is_offline_not_critical() -> None:
+    import sim_sld
+    state = E.new_state()
+    E.apply_action(state, {"type": "comms_loss", "unit": 1})
+    group = sim_sld.simulation_model(state)["groups"][0]
+    assert group["status"] == "Offline"
+
+
+def test_sld_draws_for_every_plant_and_simulation() -> None:
+    import sim_sld
+    import solar_data as sd
+    from datetime import datetime as _dt
+    for site in sd.SITE_NAMES:
+        model = sim_sld.telemetry_model(site, _dt(2026, 6, 1, 12, 0), 10.0)
+        fig = sim_sld.draw_sld(model)
+        assert len(fig.layout.shapes) > 0
+    state = E.build_scenario("Multiple Inverter Trips", now=0.0)
+    for _ in range(30):
+        E.step_once(state)
+    fig = sim_sld.draw_sld(sim_sld.simulation_model(state))
+    assert len(fig.layout.shapes) > 0

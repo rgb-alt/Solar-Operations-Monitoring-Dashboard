@@ -1,4 +1,4 @@
-"""Solar Operations Control Center: Philippine portfolio SCADA-style dashboard.
+﻿"""Solar Operations Control Center: Philippine portfolio SCADA-style dashboard.
 
 Run with:  streamlit run Solar.py
 Data is simulated (see solar_data.py); the UI is Streamlit-only.
@@ -6,6 +6,7 @@ Data is simulated (see solar_data.py); the UI is Streamlit-only.
 
 from __future__ import annotations
 
+import time
 from datetime import date, timedelta
 
 import anthropic
@@ -20,7 +21,9 @@ import equipment as eq
 import grid_compliance
 import ppc
 import report_page
+import sim_engine
 import sim_page
+import sim_sld
 import solar_data as sd
 from solar_data import SITES, SITE_NAMES, STATUS_COLORS, now_pht
 from solar_map import build_deck, picked_site
@@ -31,7 +34,7 @@ from solar_ui import (
 
 st.set_page_config(
     page_title="Solar Control Center | Philippines",
-    page_icon="☀️",
+    page_icon="â˜€ï¸",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -142,19 +145,17 @@ with st.sidebar:
     picked_range = st.date_input("Reporting period", value=default_range,
                                  min_value=TODAY - timedelta(days=364), max_value=TODAY,
                                  label_visibility="collapsed")
-    start: date = TODAY
-    end: date = TODAY
 
-    def reported_date(value: object, fallback: date) -> date:
-        return value if isinstance(value, date) else fallback
+    def reported_range(value: object, fallback: date) -> tuple[date, date]:
+        if isinstance(value, date):
+            return value, value
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            start_date = value[0] if isinstance(value[0], date) else fallback
+            end_date = value[1] if isinstance(value[1], date) else start_date
+            return start_date, end_date
+        return fallback, fallback
 
-    if isinstance(picked_range, date):
-        start = end = picked_range
-    elif isinstance(picked_range, (tuple, list)):
-        values = list(picked_range)
-        if len(values) == 2:
-            start = reported_date(values[0], TODAY)
-            end = reported_date(values[1], start)
+    start, end = reported_range(picked_range, TODAY)
     auto_refresh = st.toggle("Live refresh (30 s)", value=True)
 
     st.markdown(f"<div class='side-label'><span>Fleet status</span><small>{len(SITE_NAMES)} assets</small></div>", unsafe_allow_html=True)
@@ -244,13 +245,13 @@ def live_panel(snap: pd.DataFrame) -> None:
 live_fragment = st.fragment(run_every="30s")(live_panel) if auto_refresh else live_panel
 
 
-def exec_kpis() -> None:
+def exec_kpis(part: str = "primary") -> None:
     fin = sd.financials(scope, hist) if not hist.empty else {"revenue": 0, "roic": 0, "net": 0, "payback_years": 0}
     total_mwh = hist["Yield (MWh)"].sum()
     current_mw = snap_scope["Output (MW)"].sum()
     # Capacity-weighted, as the KPI label states: large plants count proportionally more.
     if not hist.empty:
-        cap_w = hist["Site"].map(lambda s: SITES[s]["capacity_mwp"]).astype(float)
+        cap_w = hist["Site"].map(lambda site: SITES[str(site)]["capacity_mwp"]).astype(float)
         avail = float((hist["Availability (%)"] * cap_w).sum() / cap_w.sum())
     else:
         avail = 0
@@ -262,13 +263,25 @@ def exec_kpis() -> None:
     critical_sites = int((snap_scope["Status"] == "Critical").sum())
     health = max(0.0, min(100.0, 0.5 * avail + 0.3 * inv_share + 0.2 * (100 - 15 * critical_sites)))
 
-    section("Executive operations center")
-    r1 = st.columns(4)
-    r1[0].markdown(kpi("Total energy generated", f"{total_mwh:,.0f} MWh", f"{days}-day period · {total_mwh / days:,.0f} MWh/day avg"), unsafe_allow_html=True)
-    r1[1].markdown(kpi("Current plant output", f"{current_mw:,.2f} MW", "live · AC export", "cyan"), unsafe_allow_html=True)
-    r1[2].markdown(kpi("Portfolio availability", f"{avail:.2f}%", "capacity-weighted, period", "cyan"), unsafe_allow_html=True)
-    r1[3].markdown(kpi("Performance ratio", f"{pr:.1f}%", f"design PR {sd.PR_DESIGN * 100:.0f}%", "amber"), unsafe_allow_html=True)
-    st.write("")
+    if part == "primary":
+        section("Executive operations center")
+        r1 = st.columns(4)
+        # Last full day against the day before, so operators see the direction of change at a glance.
+        daily_mwh = hist.groupby("Date")["Yield (MWh)"].sum().sort_index() if not hist.empty else pd.Series(dtype=float)
+        if len(daily_mwh) >= 2 and daily_mwh.iloc[-2] > 0:
+            change = (daily_mwh.iloc[-1] / daily_mwh.iloc[-2] - 1) * 100
+            delta_txt = f"last day {change:+.1f}% vs prior day"
+            tone = "cyan" if change >= 0 else "amber"
+        else:
+            delta_txt, tone = "no prior day in period", "cyan"
+        r1[0].markdown(kpi("Total energy generated", f"{total_mwh:,.0f} MWh",
+                           f"{days}-day period · {total_mwh / days:,.0f} MWh/day avg · {delta_txt}", tone),
+                       unsafe_allow_html=True)
+        r1[1].markdown(kpi("Current plant output", f"{current_mw:,.2f} MW", "live · AC export", "cyan"), unsafe_allow_html=True)
+        r1[2].markdown(kpi("Portfolio availability", f"{avail:.2f}%", "capacity-weighted, period", "cyan"), unsafe_allow_html=True)
+        r1[3].markdown(kpi("Performance ratio", f"{pr:.1f}%", f"design PR {sd.PR_DESIGN * 100:.0f}%", "amber"), unsafe_allow_html=True)
+        return
+    # Secondary indicators, shown on the Plant details tab to keep the overview on one screen.
     r2 = st.columns(4)
     r2[0].markdown(kpi("Capacity factor", f"{cf:.1f}%", f"on {capacity_scope:,.0f} MWp DC"), unsafe_allow_html=True)
     r2[1].markdown(kpi("CO₂ avoided", f"{co2:,.0f} t", f"≈ {co2 * 1000 / sd.CO2_PER_TREE_KG_YR:,.0f} trees-equivalent"), unsafe_allow_html=True)
@@ -1209,20 +1222,274 @@ def _acknowledge(stamp: str) -> None:
     st.session_state["ack_pick"] = []
 
 
+# ----------------------------------------------------------------------------
+# Overview (single screen): single-line diagram, KPIs, alarms, equipment status
+# ----------------------------------------------------------------------------
+OVERVIEW_MODE_KEY = "ov_mode"
+OVERVIEW_MODES = ["Telemetry", "Simulation"]
+
+
+def hmi_alarms() -> None:
+    """Open alarm counts and the most severe items for the selected telemetry plants."""
+    alarms = sd.alarms_snapshot(now_pht())
+    alarms = alarms[alarms["Site"].isin(scope)]
+    crit = int((alarms["Severity"] == "Critical").sum())
+    warn = int((alarms["Severity"] == "Warning").sum())
+    st.markdown(
+        f"<div class='hmi-row' style='margin-bottom:6px;'><span class='muted'>Open alarms</span>"
+        f"<span><b style='color:var(--red-text);'>{crit}</b> critical · <b style='color:var(--amber-text);'>{warn}</b> warning</span></div>",
+        unsafe_allow_html=True,
+    )
+    if alarms.empty:
+        st.success("No open alarms in the selected plants.")
+        return
+    order = {"Critical": 0, "Warning": 1}
+    top = alarms.assign(_rank=alarms["Severity"].map(order).fillna(2)).sort_values("_rank").head(3)
+    st.dataframe(top[["Asset", "Severity", "Message"]], width="stretch", hide_index=True, height=120)
+
+
+def _overview_intraday(site: str) -> None:
+    """Compact today's AC output curve, matching the plant-performance page, with a now-marker."""
+    prof = sd.intraday_profile(site, TODAY)
+    fig = go.Figure(go.Scatter(x=prof["Time"], y=prof["AC output (MW)"], mode="lines",
+                               line=dict(width=2, color=ACCENT), fill="tozeroy",
+                               fillcolor="rgba(34,197,94,0.15)"))
+    fig.add_vline(x=now_pht().replace(tzinfo=None), line_color=RED, line_dash="dash")
+    fig.update_layout(title="Output today (MW)", showlegend=False)
+    st.plotly_chart(layout(fig, 140), width="stretch", key=f"ov_intra_{site}")
+
+
+def _overview_inverter_status(fleet: pd.DataFrame) -> None:
+    """Every inverter at the site as a coloured square; counts summarised above the grid."""
+    mapped = {"Online": "Online", "Derated": "Warning", "Offline": "Offline"}
+    counts = fleet["Status"].value_counts()
+    chips = " ".join(
+        f"<span class='pill' style='background:transparent;color:var(--ink);border:1px solid var(--line);'>"
+        f"{status} {int(counts.get(status, 0))}</span>" for status in ["Online", "Derated", "Offline"])
+    cells = "".join(
+        f"<div title='{u['Inverter']} · {u['Status']}' style='height:12px;border-radius:2px;"
+        f"background:{sim_sld.STATUS_COLORS.get(mapped.get(u['Status'], 'Offline'), '#64748b')};'></div>"
+        for _, u in fleet.iterrows())
+    st.markdown(f"<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;'>{chips}</div>"
+                f"<div style='display:grid;grid-template-columns:repeat(12,1fr);gap:4px;'>{cells}</div>",
+                unsafe_allow_html=True)
+
+
+def _overview_energy(site: str) -> None:
+    """Daily yield against target for the last 14 days at the selected plant."""
+    d = (hist[hist["Site"] == site].groupby("Date", as_index=False)[["Yield (MWh)", "Target (MWh)"]]
+         .sum().tail(14))
+    fig = go.Figure()
+    fig.add_bar(name="Yield", x=d["Date"], y=d["Yield (MWh)"], marker_color=ACCENT)
+    fig.add_scatter(name="Target", x=d["Date"], y=d["Target (MWh)"], mode="lines", line=dict(color=CYAN, width=2))
+    fig.update_layout(title="Daily energy, last 14 days (MWh)", showlegend=False)
+    st.plotly_chart(layout(fig, 140), width="stretch", key=f"ov_energy_{site}")
+
+
+def _overview_weather(wx: dict) -> None:
+    """Live site conditions for the selected plant."""
+    tiles = [("POA irradiance", f"{wx['poa']:.0f} W/m²"), ("Module temp", f"{wx['module_c']} °C"),
+             ("Ambient", f"{wx['ambient_c']} °C"), ("Wind", f"{wx['wind_ms']} m/s"),
+             ("Humidity", f"{wx['humidity_pct']} %"), ("Rain", f"{wx['rain_mm_h']} mm/h")]
+    cells = "".join(
+        f"<div style='border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel2);'>"
+        f"<div class='muted' style='font-size:10px;text-transform:uppercase;letter-spacing:.04em;'>{label}</div>"
+        f"<div style='font-size:16px;font-weight:600;color:var(--ink-strong);'>{value}</div></div>"
+        for label, value in tiles)
+    st.markdown(f"<div class='muted' style='font-size:11px;margin-bottom:4px;'>Site conditions · {wx['condition']}</div>"
+                f"<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;'>{cells}</div>",
+                unsafe_allow_html=True)
+
+
+def _overview_telemetry_body(site: str) -> None:
+    now = now_pht()
+    ac, _ = _site_live(site)
+    wx = sd.live_weather(site, now)
+    left, right = st.columns([2.3, 1])
+    with left:
+        fig = sim_sld.draw_sld(sim_sld.telemetry_model(site, now, ac), height=420)
+        st.plotly_chart(fig, width="stretch", key=f"ov_sld_{site}")
+    with right:
+        section("Inverter status · " + site)
+        _overview_inverter_status(sd.inverter_fleet(site, TODAY))
+        section("Alarms · selected plants")
+        hmi_alarms()
+    b1, b2, b3 = st.columns([1.2, 1.2, 1])
+    with b1:
+        _overview_intraday(site)
+    with b2:
+        _overview_energy(site)
+    with b3:
+        _overview_weather(wx)
+
+
+def _overview_sim_kpis(state) -> None:
+    row = state.latest
+    cols = st.columns(4)
+    cols[0].markdown(kpi("PPC output (measured)", f"{row['PPC output (MW)']:.2f} MW",
+                         f"setpoint {row['Setpoint (MW)']:.2f} MW"), unsafe_allow_html=True)
+    cols[1].markdown(kpi("Available solar", f"{row['Available (MW)']:.2f} MW",
+                         f"fault loss {row['Fault loss (MW)']:.2f} MW", "cyan"), unsafe_allow_html=True)
+    cols[2].markdown(kpi("Grid export", f"{row['Grid export (MW)']:.2f} MW",
+                         f"battery {row['Battery (MW)']:+.2f} MW", "amber"), unsafe_allow_html=True)
+    cols[3].markdown(kpi("Battery SOC", f"{row['SOC (%)']:.1f} %",
+                         f"{row['Stored energy (MWh)']:.2f} MWh stored", "cyan"), unsafe_allow_html=True)
+
+
+def _overview_breaker_tiles(model: dict) -> None:
+    """Breaker positions from the simulation model, as compact Closed/Open tiles."""
+    items = [(g["breaker"]["label"], g["breaker"]["closed"]) for g in model["groups"]]
+    items.append(("CB-LV", model["lv_breaker"]["closed"]))
+    items.append(("CB-GRID", model["grid"]["breaker"]["closed"]))
+    tiles = "".join(
+        f"<div style='flex:1;min-width:84px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;"
+        f"background:var(--panel2);'><div class='muted' style='font-size:11px;'>{label}</div>"
+        f"<div style='font-weight:600;color:{'var(--accent-text)' if closed else 'var(--muted)'};'>"
+        f"{'Closed' if closed else 'Open'}</div></div>"
+        for label, closed in items
+    )
+    st.markdown(f"<div style='display:flex;gap:6px;margin:6px 0 2px;'>{tiles}</div>", unsafe_allow_html=True)
+
+
+def _overview_inverter_bars(units: list[dict]) -> None:
+    """One bar per inverter: output as a share of its rated AC, coloured by status."""
+    cells = ""
+    for u in units:
+        rated = max(float(u["Rated AC (MW)"]), 1e-9)
+        frac = max(0.0, min(1.0, float(u["Output (MW)"]) / rated)) * 100
+        color = sim_sld.STATUS_COLORS.get(u["Status"], "#64748b")
+        cells += (f"<div title='{u['Inverter']} · {u['Status']} · {u['Output (MW)']:.2f} MW' "
+                  f"style='font-size:10px;color:var(--muted);'>{u['Inverter'][-2:]}"
+                  f"<div style='height:6px;background:var(--line);border-radius:3px;overflow:hidden;'>"
+                  f"<div style='height:6px;width:{frac:.0f}%;background:{color};'></div></div></div>")
+    st.markdown(f"<div style='display:grid;grid-template-columns:repeat(5,1fr);gap:6px 8px;'>{cells}</div>",
+                unsafe_allow_html=True)
+
+
+def _overview_sim_body() -> None:
+    """Simulation view of the overview. Advances the shared clock on each 1 s refresh."""
+    state = sim_page._state()
+    sim_engine.advance_clock(state, time.monotonic())
+    latest = state.latest
+    if latest is None:
+        st.error("Simulation data is unavailable.")
+        return
+    _overview_sim_kpis(state)
+    model = sim_sld.simulation_model(state)
+    _overview_breaker_tiles(model)
+    left, right = st.columns([2.3, 1])
+    with left:
+        fig = sim_sld.draw_sld(model, height=420)
+        st.plotly_chart(fig, width="stretch", key="ov_sld_sim")
+    with right:
+        section("Active alarms · simulation")
+        active = state.alarms.active_records()
+        if not active:
+            st.success("No active simulation alarms.")
+        else:
+            frame = pd.DataFrame([{"Severity": r.severity, "Equipment": r.equipment,
+                                   "Issue": r.description} for r in active[:5]])
+            st.dataframe(frame, width="stretch", hide_index=True, height=178)
+            st.caption(f"{len(active)} active. Acknowledge and review history in the Simulation Center.")
+        section("Inverter status · simulation")
+        counts: dict[str, int] = {}
+        for unit in state.inverters:
+            counts[unit.status] = counts.get(unit.status, 0) + 1
+        chips = " ".join(
+            f"<span class='pill' style='background:transparent;color:var(--ink);border:1px solid var(--line);'>"
+            f"{status} {count}</span>" for status, count in counts.items()
+        )
+        st.markdown(f"<div style='display:flex;gap:6px;flex-wrap:wrap;'>{chips}</div>", unsafe_allow_html=True)
+        section("Inverter output · % of rated AC")
+        _overview_inverter_bars(latest["_units"])
+        st.caption(f"Simulated clock {state.sim_time:%H:%M} · {'running' if state.running else 'paused'} · "
+                   f"scenario {state.scenario}")
+
+
 def page_executive() -> None:
-    exec_kpis()
-    st.write("")
-    page_overview_full()
+    """Single-screen overview: single-line diagram first, then KPIs, alarms and equipment."""
+    seg_col, plant_col = st.columns([1.2, 1])
+    with seg_col:
+        mode = st.segmented_control("Data source", OVERVIEW_MODES, default="Telemetry", key=OVERVIEW_MODE_KEY,
+                                    label_visibility="collapsed") or "Telemetry"
+    if mode == "Simulation":
+        st.markdown(
+            "<div class='notice' style='border-left:3px solid var(--amber-text);'>"
+            "<b>Simulation Mode - Demonstration Only.</b> Diagram and values reflect the Simulation Center state, "
+            "not plant data. No commands are sent to equipment.</div>",
+            unsafe_allow_html=True,
+        )
+        st.fragment(run_every="1s")(_overview_sim_body)()
+        return
+    exec_kpis("primary")
+    with plant_col:
+        site = st.selectbox("Plant", scope, key="ov_sld_site", label_visibility="collapsed")
+    _overview_telemetry_body(site)
+    _overview_analytics()
+
+
+def _overview_analytics() -> None:
+    """Scrollable analytics below the one-screen frame: secondary KPIs, computed insights and trends."""
+    section("Performance analytics · selected period")
+    exec_kpis("secondary")
+    if hist.empty:
+        st.info("No history for the selected plants.")
+        return
+    per = (hist.groupby("Site").agg(yield_mwh=("Yield (MWh)", "sum"), target=("Target (MWh)", "sum"),
+                                    pr=("PR (%)", "mean"), avail=("Availability (%)", "mean"))
+           .reindex(scope))
+    per["achv"] = per["yield_mwh"] / per["target"].replace(0, pd.NA) * 100
+    per = per.dropna(subset=["pr", "achv", "avail"])
+    if per.empty:
+        return
+    alarms = sd.alarms_snapshot(now_pht())
+    crit = alarms[alarms["Site"].isin(scope) & (alarms["Severity"] == "Critical")]["Site"].value_counts()
+    best_pr = str(per["pr"].idxmax())
+    worst_achv = str(per["achv"].idxmin())
+    low_avail = str(per["avail"].idxmin())
+    k = st.columns(4)
+    k[0].markdown(kpi("Best performance ratio", f"{per.at[best_pr, 'pr']:.1f}%", best_pr, "cyan"), unsafe_allow_html=True)
+    k[1].markdown(kpi("Largest shortfall vs target", f"{per.at[worst_achv, 'achv']:.1f}%",
+                      f"{worst_achv} · share of target achieved", "amber"), unsafe_allow_html=True)
+    k[2].markdown(kpi("Lowest availability", f"{per.at[low_avail, 'avail']:.2f}%", low_avail, "amber"),
+                  unsafe_allow_html=True)
+    k[3].markdown(kpi("Critical alarms now", f"{int(crit.sum())}",
+                      f"most at {crit.index[0]}" if len(crit) else "none open", "red"), unsafe_allow_html=True)
+
+    m = ALL_HISTORY[ALL_HISTORY["Site"].isin(scope)].copy()
+    m["Month"] = m["Date"].dt.to_period("M").astype(str)
+    mon = m.groupby("Month", as_index=False)[["Yield (MWh)", "Target (MWh)"]].sum()
+    mon = mon[mon["Month"] < TODAY.strftime("%Y-%m")].tail(12)  # exclude the month still in progress
+    c1, c2 = st.columns([1.6, 1])
+    with c1:
+        fig = go.Figure()
+        fig.add_bar(name="Yield", x=mon["Month"], y=mon["Yield (MWh)"], marker_color=ACCENT)
+        fig.add_scatter(name="Target", x=mon["Month"], y=mon["Target (MWh)"], mode="lines", line=dict(color=CYAN, width=2))
+        fig.update_layout(title="Monthly yield vs target, last 12 full months (MWh)")
+        st.plotly_chart(layout(fig, 260), width="stretch", key="ov_monthly")
+    with c2:
+        fig = go.Figure(go.Bar(x=per.index, y=per["pr"], marker_color=ACCENT,
+                               text=[f"{v:.1f}%" for v in per["pr"]], textposition="outside"))
+        fig.update_layout(title="Performance ratio by plant (period)")
+        st.plotly_chart(layout(fig, 260), width="stretch", key="ov_pr_sites")
 
 
 def page_solar_ops() -> None:
-    t_perf, t_wx, t_an = st.tabs(["Plant performance", "Weather & irradiance", "Analytics & insights"])
+    t_perf, t_wx, t_an, t_det = st.tabs(
+        ["Plant performance", "Weather & irradiance", "Analytics & insights", "Plant details"])
     with t_perf:
         page_plant_performance()
     with t_wx:
         page_weather()
     with t_an:
         page_analytics()
+    with t_det:
+        section("Financial & environmental indicators")
+        exec_kpis("secondary")
+        st.write("")
+        page_overview()
+        st.write("")
+        equipment_overview()
 
 
 def page_inverter_analytics() -> None:
